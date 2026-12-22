@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Performance Predictor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>Student Performance Predictor</h1>
+        <p class="subtitle">Estimate a student's final grade and get helpful study tips in seconds.</p>
+      </div>
+      <div class="meta-pill">
+        Trained on <strong id="sample-count">{{ bundle.metadata.n_samples }}</strong> student records
+        &middot; Active: <strong id="best-model-name">{{ bundle.metadata.best_regressor_name }}</strong>
+      </div>
+    </div>
+  </header>
+
+  <main class="container grid-layout">
+    <!-- Left Column: Simple Student Input -->
+    <section class="card">
+      <h2>1. Enter Student Details</h2>
+      <form id="predict-form">
+        <div class="form-grid">
+          <label class="field">
+            <span>Weekly Study Hours <strong class="val" id="val-study_hours_per_week">18</strong> hrs</span>
+            <input type="range" name="study_hours_per_week" min="1" max="40" step="0.5" value="18" />
+          </label>
+
+          <label class="field">
+            <span>Class Attendance <strong class="val" id="val-attendance_rate">88</strong>%</span>
+            <input type="range" name="attendance_rate" min="35" max="100" step="1" value="88" />
+          </label>
+
+          <label class="field">
+            <span>Previous GPA <strong class="val" id="val-previous_gpa">3.2</strong> / 4.0</span>
+            <input type="range" name="previous_gpa" min="0.5" max="4.0" step="0.05" value="3.2" />
+          </label>
+
+          <label class="field">
+            <span>Assignments Done <strong class="val" id="val-assignments_completed">85</strong>%</span>
+            <input type="range" name="assignments_completed" min="20" max="100" step="1" value="85" />
+          </label>
+
+          <label class="field">
+            <span>Nightly Sleep <strong class="val" id="val-sleep_hours_per_night">7.5</strong> hrs</span>
+            <input type="range" name="sleep_hours_per_night" min="4" max="10" step="0.5" value="7.5" />
+          </label>
+
+          <label class="field">
+            <span>Activities / Sports <strong class="val" id="val-extracurricular_hours">4</strong> hrs/wk</span>
+            <input type="range" name="extracurricular_hours" min="0" max="15" step="0.5" value="4" />
+          </label>
+
+          <label class="field">
+            <span>Extra Tutoring <strong class="val" id="val-tutoring_sessions">2</strong> / month</span>
+            <input type="range" name="tutoring_sessions" min="0" max="5" step="1" value="2" />
+          </label>
+
+          <label class="field">
+            <span>Family Support <strong class="val" id="val-parental_support_level">4</strong> / 5</span>
+            <input type="range" name="parental_support_level" min="1" max="5" step="1" value="4" />
+          </label>
+
+          <label class="field">
+            <span>Home Internet Access</span>
+            <select name="internet_access">
+              <option value="1" selected>Yes</option>
+              <option value="0">No</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Prediction Method</span>
+            <select name="model_choice">
+              <option value="best" selected>Recommended (Best)</option>
+              <option value="mlp">Neural Network</option>
+              <option value="ridge">Linear Model</option>
+            </select>
+          </label>
+        </div>
+
+        <button type="submit" class="btn primary">Check Expected Performance</button>
+      </form>
+    </section>
+
+    <!-- Right Column: Clear Humanized Output -->
+    <section class="card result-card">
+      <h2>2. Expected Outcome</h2>
+      <div class="score-hero">
+        <div class="score-circle">
+          <span id="pred-score">--</span>
+          <small>out of 100</small>
+        </div>
+        <div class="score-details">
+          <div class="kpi-row">
+            <span class="kpi-label">Expected Grade</span>
+            <span class="kpi-value grade-pill" id="pred-grade">--</span>
+          </div>
+          <div class="kpi-row">
+            <span class="kpi-label">Result</span>
+            <span class="kpi-value" id="pred-status">--</span>
+          </div>
+          <div class="kpi-row">
+            <span class="kpi-label">Chance of Passing</span>
+            <span class="kpi-value" id="pred-prob">--%</span>
+          </div>
+          <div class="kpi-row">
+            <span class="kpi-label">Support Needed</span>
+            <span class="kpi-value" id="pred-risk">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="model-compare">
+        <span>Linear: <strong id="cmp-ridge">--</strong></span>
+        <span>Neural Net: <strong id="cmp-mlp">--</strong></span>
+        <span>Using: <strong id="cmp-used">--</strong></span>
+      </div>
+
+      <div class="tips-box">
+        <h3>Helpful Tips for This Student</h3>
+        <ul id="pred-tips">
+          <li>Move the sliders on the left to see personalized suggestions.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Bottom Section: Simple Training & Accuracy -->
+    <section class="card full-width">
+      <div class="section-header">
+        <div>
+          <h2>3. Train &amp; Review Model Accuracy</h2>
+          <p class="muted" id="trained-at">Last updated: {{ bundle.metadata.trained_at }}</p>
+        </div>
+        <form id="train-form" class="train-controls">
+          <label>
+            Training Rounds
+            <input type="number" name="epochs" value="120" min="20" max="500" />
+          </label>
+          <label>
+            Step Size
+            <input type="number" name="lr" value="0.005" step="0.001" min="0.0005" max="0.05" />
+          </label>
+          <label class="file-label">
+            Upload Your CSV (optional)
+            <input type="file" name="dataset" accept=".csv" />
+          </label>
+          <button type="submit" class="btn secondary" id="train-btn">Retrain Model</button>
+        </form>
+      </div>
+
+      <div id="train-status" class="train-status hidden"></div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <h3>Linear Model (Ridge)</h3>
+          <p>Accuracy (R&sup2;): <strong id="m-ridge-r2">{{ bundle.metrics.ridge.r2 }}</strong></p>
+          <p>Avg Error: <strong id="m-ridge-mae">{{ bundle.metrics.ridge.mae }} pts</strong></p>
+          <p>RMSE: <strong id="m-ridge-rmse">{{ bundle.metrics.ridge.rmse }}</strong></p>
+        </div>
+        <div class="metric-card">
+          <h3>Neural Network (MLP)</h3>
+          <p>Accuracy (R&sup2;): <strong id="m-mlp-r2">{{ bundle.metrics.mlp.r2 }}</strong></p>
+          <p>Avg Error: <strong id="m-mlp-mae">{{ bundle.metrics.mlp.mae }} pts</strong></p>
+          <p>RMSE: <strong id="m-mlp-rmse">{{ bundle.metrics.mlp.rmse }}</strong></p>
+        </div>
+        <div class="metric-card">
+          <h3>Pass / Fail Prediction</h3>
+          <p>Correct Rate: <strong id="m-clf-acc">{{ bundle.metrics.classifier.accuracy }}</strong></p>
+          <p>Precision: <strong id="m-clf-prec">{{ bundle.metrics.classifier.precision }}</strong></p>
+          <p>F1 Score: <strong id="m-clf-f1">{{ bundle.metrics.classifier.f1 }}</strong></p>
+        </div>
+      </div>
+
+      <div class="plots-grid">
+        <figure>
+          <img id="plot-loss" src="{{ url_for('static', filename='plots/loss_curve.png') }}?v={{ cache_bust }}" alt="Learning Progress" />
+        </figure>
+        <figure>
+          <img id="plot-scatter" src="{{ url_for('static', filename='plots/actual_vs_predicted.png') }}?v={{ cache_bust }}" alt="Actual vs Predicted Scores" />
+        </figure>
+        <figure>
+          <img id="plot-importance" src="{{ url_for('static', filename='plots/feature_importance.png') }}?v={{ cache_bust }}" alt="What Matters Most" />
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
